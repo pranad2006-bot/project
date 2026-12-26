@@ -1,58 +1,54 @@
+import os
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, MetaData
+from sqlalchemy import insert, select, update, delete
 
-from sqlalchemy import create_engine, text, URL
-
+load_dotenv()
 
 class ORMAdapter:
 
-    def __init__(self, host, port, user, password, db_name):
+    def __init__(self):
+        username = os.getenv("DB_USERNAME")
+        password = os.getenv("DB_PASSWORD")
+        host = os.getenv("DB_HOST")
+        port = int(os.getenv("DB_PORT"))
+        database = os.getenv("DB_NAME")
 
-        url = URL.create(
-            "mysql+pymysql",
-            username="root",
-            password="root123",
-            host="localhost",
-            port=int(3307),
-            database="student_db"
+        self.engine = create_engine(
+            f"mysql+pymysql://{username}:{password}@{host}:{port}/{database}"
         )
 
-        self.engine = create_engine(url)
+        self.metadata = MetaData()
+        self.metadata.reflect(bind=self.engine)
+        self.tables = self.metadata.tables
 
+    
+    def create(self, table_name, data):
+        with self.engine.begin() as conn:
+            conn.execute(insert(self.tables[table_name]).values(**data))
 
+    
+    def read(self, table_name):
         with self.engine.connect() as conn:
-            print("Database Connected Successfully!")
+            return conn.execute(
+                select(self.tables[table_name])
+            ).mappings().all()
 
-
-    def create(self, sql):
+    
+    def update(self, table_name, data, column, value):
+        table = self.tables[table_name]
         with self.engine.begin() as conn:
-            conn.execute(text(sql))
+            conn.execute(
+                update(table).where(table.c[column] == value).values(**data)
+            )
 
-
-    def read(self, sql):
-        with self.engine.connect() as conn:
-            return conn.execute(text(sql)).fetchall()
-
-
-    def update(self, sql):
+    
+    def delete(self, table_name, column, value):
+        table = self.tables[table_name]
         with self.engine.begin() as conn:
-            conn.execute(text(sql))
-
-
-    def delete(self, sql):
-        with self.engine.begin() as conn:
-            conn.execute(text(sql))
-
+            conn.execute(
+                delete(table).where(table.c[column] == value)
+            )
 
     def close(self):
         self.engine.dispose()
-
-db = ORMAdapter(
-    host="localhost",
-    port=3306,
-    user="root",
-    password="YOUR_PASSWORD",
-    db_name="student_db"
-)
-
-print(db.query("SELECT * FROM students"))
-
-db.close()
